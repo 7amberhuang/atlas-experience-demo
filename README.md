@@ -8,6 +8,16 @@ Built end-to-end in one evening with [Claude](https://claude.ai) — pure **vani
 > [Live demo →](https://7amberhuang.github.io/atlas-experience-demo/)
 > Used in production at [amberhuang.world](https://amberhuang.world) · Experience section.
 
+## Demo
+
+<p align="center">
+  <video src="demo.mov" autoplay loop muted playsinline width="720" controls>
+    Your browser does not support inline video — <a href="demo.mov">download the demo</a>.
+  </video>
+</p>
+
+> **Heads-up for GitHub viewers:** if the video doesn't auto-play inline on github.com, click [demo.mov](demo.mov) to download. Most modern browsers (Chrome / Safari / Firefox) play QuickTime `.mov` natively; some Linux setups may need to download.
+
 ---
 
 ## What it does
