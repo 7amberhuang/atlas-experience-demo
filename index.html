@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Atlas · Interactive Case Study Globe — by Amber Huang</title>
+  <meta name="description" content="Open-source interactive portfolio component: fanned case cards + half-dome globe that rotates to the active case's longitude. Pure vanilla JS + SVG + CSS, 0 framework dependency." />
+  <meta property="og:title" content="Atlas · Interactive Case Study Globe" />
+  <meta property="og:description" content="Vanilla JS + SVG + CSS — prompt-to-product in one evening with Claude." />
+  <meta property="og:type" content="website" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=JetBrains+Mono:wght@300;400;500&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #FAF9F7;
+      --paper: #fbfaf6;
+      --paper-back: #f4f1ea;
+      --ink: #0F1419;
+      --ink-soft: rgba(15,20,25,0.55);
+      --ink-faint: rgba(15,20,25,0.18);
+      --line: rgba(15,20,25,0.14);
+      --line-soft: rgba(15,20,25,0.07);
+      --violet: #5B21B6;
+      --violet-soft: rgba(91,33,182,0.12);
+      --sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      --serif: 'Cormorant Garamond', Georgia, serif;
+      --mono: 'JetBrains Mono', ui-monospace, Menlo, monospace;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; background: var(--bg); color: var(--ink); font-family: var(--sans); font-weight: 300; -webkit-font-smoothing: antialiased; min-height: 100vh; }
+    body { overflow-x: hidden; overflow-y: auto; }
+    body::before {
+      content: ""; position: fixed; inset: 0;
+      background:
+        radial-gradient(1200px 800px at 50% 30%, rgba(255,255,255,0.6), transparent 70%),
+        radial-gradient(900px 600px at 50% 100%, rgba(15,20,25,0.04), transparent 70%);
+      pointer-events: none; z-index: 0;
+    }
+    .stage {
+      --card-h: clamp(220px, 36vh, 296px);
+      --card-w-side:   calc(var(--card-h) * 0.72);
+      --card-w-active: calc(var(--card-h) * 1.30);
+      position: relative; z-index: 1;
+      display: grid; grid-template-rows: auto auto 1fr;
+      row-gap: clamp(8px, 2vh, 18px);
+      min-height: 100vh;
+      padding: clamp(16px, 3vh, 28px) clamp(20px, 4vw, 48px) clamp(16px, 2.5vh, 24px);
+    }
+    header.meta {
+      display: flex; align-items: baseline; justify-content: space-between;
+      font-family: var(--mono); font-size: 11px;
+      letter-spacing: 0.16em; text-transform: uppercase;
+      color: var(--ink-soft);
+    }
+    header.meta .brand { color: var(--ink); letter-spacing: 0.32em; font-weight: 500; }
+    header.meta .sep { margin: 0 14px; color: var(--ink-faint); }
+
+    .cards-wrap { position: relative; width: 100%; display: flex; align-items: flex-start; justify-content: center; padding-top: clamp(8px, 2vh, 24px); }
+    .cards { position: relative; width: min(1000px, 96vw); height: calc(var(--card-h) * 1.16); perspective: 1800px; }
+    .card { position: absolute; top: 0; left: 50%; width: var(--card-w-side); height: var(--card-h); cursor: pointer; user-select: none; transform-origin: 50% 50%; will-change: transform, opacity, width; transition: transform 900ms cubic-bezier(0.22, 1, 0.36, 1), opacity 600ms ease, filter 600ms ease, width 900ms cubic-bezier(0.22, 1, 0.36, 1); }
+    .card.is-active { width: var(--card-w-active); }
+    .card-flip { position: absolute; inset: 0; transform-style: preserve-3d; transition: transform 900ms cubic-bezier(0.22, 1, 0.36, 1); }
+    .card.is-flipped .card-flip { transform: rotateY(180deg); }
+    .face { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; background: var(--paper); border-radius: 4px; border: 1px solid var(--line); overflow: hidden; display: flex; flex-direction: column; padding: 11px 11px 13px; gap: 9px; box-shadow: 0 1px 0 rgba(255,255,255,0.6) inset, 0 18px 40px -28px rgba(15,20,25,0.4), 0 4px 12px -8px rgba(15,20,25,0.16); }
+    .card.is-active .face { box-shadow: 0 1px 0 rgba(255,255,255,0.6) inset, 0 28px 60px -28px rgba(15,20,25,0.5), 0 8px 22px -10px rgba(91,33,182,0.22); }
+    .face-back { transform: rotateY(180deg); background: var(--paper-back); padding: 18px 20px; gap: 14px; }
+    .photo { position: relative; flex: 1; border-radius: 2px; overflow: hidden; background: #999; }
+    .photo::before { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(135deg, rgba(255,255,255,0.05) 0 7px, rgba(0,0,0,0.06) 7px 14px); }
+    .photo::after { content: attr(data-tag); position: absolute; left: 12px; bottom: 10px; right: 12px; font-family: var(--mono); font-size: 9px; letter-spacing: 0.2em; color: rgba(255,255,255,0.9); text-transform: uppercase; }
+    .photo .coord { position: absolute; top: 10px; left: 12px; font-family: var(--mono); font-size: 9px; letter-spacing: 0.1em; color: rgba(255,255,255,0.78); }
+    .photo .corner { position: absolute; top: 10px; right: 12px; font-family: var(--mono); font-size: 9px; letter-spacing: 0.2em; color: rgba(255,255,255,0.78); }
+    .card[data-city="lisbon"] .photo { background: linear-gradient(155deg, #c98a5c 0%, #864a2c 60%, #4a2515 100%); }
+    .card[data-city="london"] .photo { background: linear-gradient(155deg, #7a8696 0%, #404a5a 60%, #1d2330 100%); }
+    .card[data-city="cairo"]  .photo { background: linear-gradient(155deg, #dcbb87 0%, #9c7339 60%, #4d3514 100%); }
+    .card[data-city="mumbai"] .photo { background: linear-gradient(155deg, #418780 0%, #1e524d 60%, #0c2624 100%); }
+    .card[data-city="tokyo"]  .photo { background: linear-gradient(155deg, #c25058 0%, #7a242c 60%, #2a1218 100%); }
+
+    .label .place { font-family: var(--serif); font-size: clamp(18px, 2.4vh, 24px); line-height: 1.05; color: var(--ink); }
+    .label .country { margin-top: 4px; font-family: var(--mono); font-size: 9.5px; letter-spacing: 0.22em; text-transform: uppercase; color: var(--ink-soft); }
+    .label .meta-row { display: flex; justify-content: space-between; align-items: baseline; margin-top: 6px; opacity: 0; transform: translateY(2px); transition: opacity 400ms ease 200ms, transform 400ms ease 200ms; }
+    .card.is-active .label .meta-row { opacity: 1; transform: none; }
+    .label .meta-row .project { font-family: var(--mono); font-size: 9px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--ink-soft); }
+    .label .meta-row .flip-hint { font-family: var(--mono); font-size: 9px; letter-spacing: 0.22em; text-transform: uppercase; color: var(--violet); }
+
+    .face-back .back-head { display: flex; justify-content: space-between; align-items: baseline; font-family: var(--mono); font-size: 9px; letter-spacing: 0.22em; text-transform: uppercase; color: var(--ink-soft); }
+    .face-back .back-head .ind { color: var(--violet); }
+    .face-back .proj-title { font-family: var(--serif); font-size: clamp(22px, 3vh, 30px); line-height: 1.05; color: var(--ink); margin-top: 2px; }
+    .face-back .proj-sub { font-family: var(--serif); font-style: italic; font-size: 14px; color: var(--ink-soft); line-height: 1.35; }
+    .face-back .divider { height: 1px; background: var(--line); }
+    .face-back .grid { display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap: 12px; }
+    .face-back .cell { display: flex; flex-direction: column; gap: 4px; }
+    .face-back .k { font-family: var(--mono); font-size: 8.5px; letter-spacing: 0.22em; text-transform: uppercase; color: var(--ink-faint); }
+    .face-back .v { font-size: 12px; color: var(--ink); }
+    .face-back .body { font-size: 12.5px; line-height: 1.55; color: var(--ink-soft); flex: 1; }
+    .face-back .back-foot { display: flex; justify-content: space-between; align-items: center; font-family: var(--mono); font-size: 9.5px; letter-spacing: 0.22em; text-transform: uppercase; color: var(--violet); }
+    .face-back .back-foot .neut { color: var(--ink-soft); }
+
+    .globe-section { position: relative; display: flex; flex-direction: column; align-items: center; gap: clamp(6px, 1.4vh, 14px); min-height: 0; }
+    .readout { display: grid; grid-template-columns: 1fr auto 1fr; align-items: end; width: min(720px, 96vw); gap: 12px; padding: 0 8px; }
+    .readout .left, .readout .right { font-family: var(--mono); font-size: 10px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--ink-soft); }
+    .readout .left { text-align: left; } .readout .right { text-align: right; }
+    .readout .center { text-align: center; transition: opacity 300ms ease; }
+    .readout .center .place { font-family: var(--serif); font-style: italic; font-size: clamp(20px, 2.6vh, 26px); color: var(--ink); line-height: 1; }
+    .readout .center .coords { margin-top: 6px; font-family: var(--mono); font-size: 10px; letter-spacing: 0.22em; color: var(--violet); }
+    .globe-svg { width: min(940px, 98vw); aspect-ratio: 96 / 31; max-height: clamp(200px, 34vh, 310px); display: block; overflow: visible; }
+    .grid-line { stroke: var(--line); fill: none; stroke-width: 0.7; }
+    .grid-line.soft { stroke: var(--line-soft); }
+    .horizon { stroke: var(--ink-faint); stroke-width: 1; fill: none; }
+    .equator-tick { stroke: var(--ink-faint); stroke-width: 0.6; }
+    .equator-tick.major { stroke: var(--ink-soft); stroke-width: 0.8; }
+    .pole { fill: var(--ink-soft); }
+    .city-dot { fill: var(--bg); stroke: var(--ink-soft); stroke-width: 1; cursor: pointer; transition: fill 400ms ease, stroke 400ms ease; }
+    .city-dot.active { fill: var(--violet); stroke: var(--violet); }
+    .city-halo { fill: none; stroke: var(--violet); stroke-width: 1; opacity: 0; transition: opacity 400ms ease; pointer-events: none; }
+    .city-halo.active { opacity: 0.5; animation: halo-pulse 2.4s ease-out infinite; }
+    @keyframes halo-pulse { 0% { r: 5; opacity: 0.7; } 100% { r: 16; opacity: 0; } }
+    .city-label { font-family: var(--mono); font-size: 9px; letter-spacing: 0.16em; fill: var(--ink-faint); text-transform: uppercase; pointer-events: none; }
+    .city-label.active { fill: var(--violet); }
+    .controls { display: flex; align-items: center; gap: 28px; margin-top: 6px; font-family: var(--mono); font-size: 10px; letter-spacing: 0.22em; color: var(--ink-soft); text-transform: uppercase; }
+    .controls button { background: none; border: none; font: inherit; color: inherit; letter-spacing: 0.22em; cursor: pointer; padding: 8px 4px; transition: color 200ms ease; }
+    .controls button:hover { color: var(--ink); }
+    .pips { display: flex; gap: 10px; align-items: center; }
+    .pip { width: 18px; height: 1px; background: var(--ink-faint); cursor: pointer; transition: background 300ms ease, width 300ms ease, height 300ms ease; }
+    .pip.active { width: 28px; height: 2px; background: var(--violet); }
+    .credit { position: fixed; bottom: 14px; right: 16px; font-family: var(--mono); font-size: 9px; letter-spacing: 0.22em; color: var(--ink-faint); text-transform: uppercase; z-index: 10; }
+    .credit a { color: var(--violet); text-decoration: none; }
+    .credit a:hover { text-decoration: underline; }
+    @media (max-width: 900px) {
+      .stage { --card-h: clamp(180px, 30vh, 240px); }
+      .face-back .grid { grid-template-columns: 1fr 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+<main class="stage">
+  <header class="meta">
+    <div><span class="brand">Atlas</span><span class="sep">·</span><span>Open-Source Component №01</span></div>
+    <div><span>Vanilla JS + SVG + CSS</span><span class="sep">·</span><span>0 dependency</span></div>
+  </header>
+
+  <div class="cards-wrap"><div class="cards" id="cards"></div></div>
+
+  <section class="globe-section">
+    <div class="readout">
+      <div class="left">N · Northern hemisphere</div>
+      <div class="center" id="readout">
+        <div class="place" id="readout-place">—</div>
+        <div class="coords" id="readout-coords">—</div>
+      </div>
+      <div class="right">Bearing · live</div>
+    </div>
+    <svg class="globe-svg" viewBox="-480 -270 960 310" id="dome" aria-hidden="true">
+      <g id="latitudes"></g>
+      <g id="longitudes"></g>
+      <line class="horizon" x1="-440" y1="0" x2="440" y2="0"></line>
+      <g id="equator-ticks"></g>
+      <path class="horizon" d="M -420 0 A 420 230 0 0 1 420 0" stroke-width="1.2"></path>
+      <g transform="translate(0 -230)">
+        <circle r="2" class="pole"></circle>
+        <text x="10" y="3" class="city-label">N</text>
+      </g>
+      <g id="cities"></g>
+    </svg>
+    <div class="controls">
+      <button id="prev">‹ Prev</button>
+      <div class="pips" id="pips"></div>
+      <button id="next">Next ›</button>
+    </div>
+  </section>
+</main>
+
+<div class="credit">Built by <a href="https://amberhuang.world" target="_blank">amber huang</a> · <a href="https://github.com/7amberhuang/atlas-experience-demo" target="_blank">github</a></div>
+
+<script>
+  const cities = [
+    { id: 'lisbon', place: 'Lisbon',  country: 'Portugal', lat: 38.72, lon: -9.14,  tag: 'A · Coastal field trip', proj: 'Costeira',     sub: 'A coastal seafood collective, rebuilt from net to label.',     role: 'Identity & packaging',  year: '2024 · 6 wk',  team: '4 designers',         kpi: '+38% retail signups',   body: 'A family-run sardine cooperative needed a brand that could travel from harborside crates onto specialty shelves in three new markets — without losing its salt.' },
+    { id: 'london', place: 'London',  country: 'England',  lat: 51.51, lon: -0.13,  tag: 'B · River walk · 04:30',  proj: 'Tate Lab',     sub: 'A campaign for the Tate Modern’s late-night experimental program.', role: 'Campaign art direction', year: '2025 · 10 wk', team: '6 incl. motion',      kpi: '2.1× ticket lift',      body: 'Posters, tickets, OOH, and a small site for after-hours programming. We treated the museum as a stage and the night as a medium.' },
+    { id: 'cairo',  place: 'Cairo',   country: 'Egypt',    lat: 30.04, lon: 31.24,  tag: 'C · Plateau noon',       proj: 'Plateau',      sub: 'Wayfinding for the Giza Plateau visitor circuit.',             role: 'Wayfinding system',     year: '2024 · 14 wk', team: '5 + cultural advisor',kpi: '-22% queue time',       body: 'A bilingual signage system that holds up against the sun and the scale of the place. Pictograms, walking distances, and a quiet typographic voice.' },
+    { id: 'mumbai', place: 'Mumbai',  country: 'India',    lat: 19.08, lon: 72.88,  tag: 'D · Marine Drive · monsoon', proj: 'Coastal Line', sub: 'Transit identity for the new BKC ferry network.',          role: 'Service & identity',    year: '2025 · 9 wk',  team: '3 designers, 1 PM',   kpi: '88% daily satisfaction', body: 'Stations, tickets, mobile, and the dozen quiet decisions that make a system feel local. Designed in Bandra, tested in monsoon.' },
+    { id: 'tokyo',  place: 'Tokyo',   country: 'Japan',    lat: 35.68, lon: 139.69, tag: 'E · Shibuya · neon corner', proj: 'Shibuya Sound', sub: 'A retail launch for a Japan-only headphone line.',        role: 'Retail & identity',     year: '2025 · 12 wk', team: '7 incl. industrial',  kpi: 'Sold out in 11 days',   body: 'Flagship retail, packaging, and a launch campaign that lived between Shibuya and Daikanyama. We let the city soundtrack do most of the talking.' }
+  ];
+  const RX = 420, RY = 230;
+  function wrapAngle(a) { while (a > 180) a -= 360; while (a < -180) a += 360; return a; }
+  function fmtCoord(lat, lon) { const ns = lat >= 0 ? 'N' : 'S'; const ew = lon >= 0 ? 'E' : 'W'; return `${Math.abs(lat).toFixed(2)}° ${ns}  ${Math.abs(lon).toFixed(2)}° ${ew}`; }
+  function fmtLonOnly(lon) { lon = wrapAngle(lon); return Math.abs(lon).toFixed(0) + '°' + (lon >= 0 ? 'E' : 'W'); }
+  function project(lat, lon, centerLon) { const dLon = wrapAngle(lon - centerLon) * Math.PI / 180; const phi = lat * Math.PI / 180; return { x: RX * Math.cos(phi) * Math.sin(dLon), y: -RY * Math.sin(phi), dLon, front: Math.cos(phi) * Math.cos(dLon) }; }
+
+  const cardsEl = document.getElementById('cards');
+  cities.forEach((c, i) => {
+    const el = document.createElement('div');
+    el.className = 'card'; el.dataset.index = i; el.dataset.city = c.id;
+    el.innerHTML = `<div class="card-flip"><div class="face"><div class="photo" data-tag="${c.tag}"><span class="coord">${fmtCoord(c.lat, c.lon)}</span><span class="corner">${String.fromCharCode(65+i)}/05</span></div><div class="label"><div class="place">${c.place}</div><div class="country">${c.country}</div><div class="meta-row"><span class="project">${c.proj.toUpperCase()}  ·  ${c.role}</span><span class="flip-hint">Flip →</span></div></div></div><div class="face face-back"><div class="back-head"><span><span class="ind">●</span>  Case ${String.fromCharCode(65+i)}/05</span><span>${c.place}, ${c.country}</span></div><div><div class="proj-title">${c.proj}</div><div class="proj-sub">${c.sub}</div></div><div class="divider"></div><div class="grid"><div class="cell"><span class="k">Role</span><span class="v">${c.role}</span></div><div class="cell"><span class="k">Period</span><span class="v">${c.year}</span></div><div class="cell"><span class="k">Team</span><span class="v">${c.team}</span></div><div class="cell"><span class="k">Outcome</span><span class="v">${c.kpi}</span></div></div><div class="divider"></div><div class="body">${c.body}</div><div class="back-foot"><span class="neut">${fmtCoord(c.lat, c.lon)}</span><span>← Flip back</span></div></div></div>`;
+    el.addEventListener('click', () => { const idx = parseInt(el.dataset.index, 10); if (idx === active) el.classList.toggle('is-flipped'); else setActive(idx); });
+    cardsEl.appendChild(el);
+  });
+  const slotPos = [{x:-490,y:86,rot:-26,scale:0.78,op:0.30,blur:1.6,z:1},{x:-300,y:24,rot:-13,scale:0.89,op:0.55,blur:0.4,z:2},{x:0,y:0,rot:0,scale:1.00,op:1.00,blur:0,z:5},{x:300,y:24,rot:13,scale:0.89,op:0.55,blur:0.4,z:2},{x:490,y:86,rot:26,scale:0.78,op:0.30,blur:1.6,z:1}];
+
+  const latG = document.getElementById('latitudes');
+  const lngG = document.getElementById('longitudes');
+  const tickG = document.getElementById('equator-ticks');
+  const cityG = document.getElementById('cities');
+  [15,30,45,60,75].forEach(L => { const phi = L*Math.PI/180; const y = -RY*Math.sin(phi); const w = RX*Math.cos(phi); const line = document.createElementNS('http://www.w3.org/2000/svg','line'); line.setAttribute('x1',-w); line.setAttribute('x2',w); line.setAttribute('y1',y); line.setAttribute('y2',y); line.setAttribute('class','grid-line soft'); latG.appendChild(line); });
+  const meridianLons = [], meridianPaths = [];
+  for (let L=0; L<360; L+=15) { meridianLons.push(L); const p=document.createElementNS('http://www.w3.org/2000/svg','path'); p.setAttribute('class','grid-line soft'); lngG.appendChild(p); meridianPaths.push(p); }
+  const tickLons = [], tickLines = [], tickLabels = [];
+  for (let L=0; L<360; L+=5) { tickLons.push(L); const t=document.createElementNS('http://www.w3.org/2000/svg','line'); const isMajor=(L%30)===0; t.setAttribute('class','equator-tick'+(isMajor?' major':'')); tickG.appendChild(t); tickLines.push(t); if (isMajor) { const tx=document.createElementNS('http://www.w3.org/2000/svg','text'); tx.setAttribute('text-anchor','middle'); tx.setAttribute('class','city-label'); tickG.appendChild(tx); tickLabels.push(tx); } else tickLabels.push(null); }
+  const cityNodes = cities.map((c, i) => { const g=document.createElementNS('http://www.w3.org/2000/svg','g'); const halo=document.createElementNS('http://www.w3.org/2000/svg','circle'); halo.setAttribute('class','city-halo'); halo.setAttribute('r',5); g.appendChild(halo); const dot=document.createElementNS('http://www.w3.org/2000/svg','circle'); dot.setAttribute('r',4); dot.setAttribute('class','city-dot'); dot.addEventListener('click', ()=>setActive(i)); g.appendChild(dot); const label=document.createElementNS('http://www.w3.org/2000/svg','text'); label.setAttribute('class','city-label'); const above=c.lat<35; label.setAttribute('y',above?-12:20); label.setAttribute('text-anchor','middle'); label.textContent=c.place.toUpperCase(); g.appendChild(label); cityG.appendChild(g); return {g,dot,halo,label,city:c}; });
+  const pipsEl = document.getElementById('pips');
+  cities.forEach((c, i) => { const p=document.createElement('div'); p.className='pip'; p.addEventListener('click', ()=>setActive(i)); pipsEl.appendChild(p); });
+
+  let active = 2, centerLon = cities[active].lon, raf = null;
+  function meridianPath(dLonDeg) { const dLon=dLonDeg*Math.PI/180; const xEq=RX*Math.sin(dLon); if (Math.abs(xEq)<0.6) return `M 0 0 L 0 ${-RY}`; const rx=Math.abs(xEq), ry=RY, sweep=xEq>0?0:1; return `M ${xEq} 0 A ${rx} ${ry} 0 0 ${sweep} 0 ${-RY}`; }
+  function redraw() {
+    meridianLons.forEach((L,i)=>{const d=wrapAngle(L-centerLon); const path=meridianPaths[i]; if (Math.abs(d)>88) { path.setAttribute('opacity','0'); return; } const vis=Math.cos(d*Math.PI/180); path.setAttribute('opacity',(Math.max(0,vis*vis*0.9+0.05)).toFixed(3)); path.setAttribute('d',meridianPath(d)); });
+    tickLons.forEach((L,i)=>{const d=wrapAngle(L-centerLon); const t=tickLines[i]; if (Math.abs(d)>90) {t.setAttribute('opacity','0'); const lab=tickLabels[i]; if (lab) lab.setAttribute('opacity','0'); return;} const x=RX*Math.sin(d*Math.PI/180); const isMajor=(L%30)===0; const len=isMajor?8:4; const fade=Math.cos(d*Math.PI/180); const op=Math.max(0,fade*fade); t.setAttribute('x1',x); t.setAttribute('x2',x); t.setAttribute('y1',0); t.setAttribute('y2',len); t.setAttribute('opacity',op.toFixed(3)); const lab=tickLabels[i]; if (lab) {lab.setAttribute('x',x); lab.setAttribute('y',22); lab.setAttribute('opacity',op.toFixed(3)); lab.textContent=fmtLonOnly(L);} });
+    cityNodes.forEach((node,i)=>{const p=project(node.city.lat,node.city.lon,centerLon); node.g.setAttribute('transform',`translate(${p.x.toFixed(2)} ${p.y.toFixed(2)})`); const visible=p.front>0; const fadeIn=Math.max(0,p.front*2); const opacity=Math.min(1,fadeIn)*(visible?1:0); const isActive=(i===active); node.dot.classList.toggle('active',isActive); node.dot.setAttribute('r',isActive?5:3.5); node.dot.setAttribute('opacity',opacity.toFixed(3)); node.halo.classList.toggle('active',isActive); node.halo.setAttribute('opacity',isActive?Math.min(0.7,opacity).toFixed(3):'0'); node.label.classList.toggle('active',isActive); node.label.setAttribute('opacity',(opacity*(isActive?1:0.85)).toFixed(3));});
+  }
+  function easeInOutCubic(t) { return t<0.5 ? 4*t*t*t : 1-Math.pow(-2*t+2,3)/2; }
+  function rotateTo(targetLon) { if (raf) cancelAnimationFrame(raf); const start=centerLon; const delta=wrapAngle(targetLon-start); const dist=Math.abs(delta); const dur=Math.max(600,Math.min(1500,600+dist*5)); const t0=performance.now(); function step(now){const t=Math.min(1,(now-t0)/dur); centerLon=start+delta*easeInOutCubic(t); redraw(); if (t<1) raf=requestAnimationFrame(step); else {centerLon=targetLon; redraw();}} raf=requestAnimationFrame(step); }
+  function layoutCards() {
+    const els=cardsEl.querySelectorAll('.card');
+    els.forEach((el,i)=>{let off=i-active; const N=cities.length; if (off>N/2) off-=N; if (off<-N/2) off+=N; off=Math.max(-2,Math.min(2,off)); const slot=off+2; const pos=slotPos[slot]; el.style.transform=`translate(-50%, 0) translate(${pos.x}px, ${pos.y}px) rotate(${pos.rot}deg) scale(${pos.scale})`; el.style.opacity=pos.op; el.style.filter=pos.blur>0?`blur(${pos.blur}px)`:'none'; el.style.zIndex=pos.z; const isActive=(i===active); el.classList.toggle('is-active',isActive); if (!isActive) el.classList.remove('is-flipped');});
+    pipsEl.querySelectorAll('.pip').forEach((p,i)=>p.classList.toggle('active',i===active));
+    const c=cities[active]; document.getElementById('readout-place').textContent=c.place+', '+c.country; document.getElementById('readout-coords').textContent=fmtCoord(c.lat,c.lon);
+  }
+  function setActive(i) { active=((i%cities.length)+cities.length)%cities.length; layoutCards(); rotateTo(cities[active].lon); }
+  layoutCards(); redraw();
+  document.getElementById('prev').addEventListener('click', ()=>setActive(active-1));
+  document.getElementById('next').addEventListener('click', ()=>setActive(active+1));
+  document.addEventListener('keydown', (e)=>{ if (e.key==='ArrowLeft') setActive(active-1); if (e.key==='ArrowRight') setActive(active+1); if (e.key===' '||e.key==='Enter') { const el=cardsEl.querySelector(`.card[data-index="${active}"]`); if (el) el.classList.toggle('is-flipped'); e.preventDefault(); }});
+</script>
+</body>
+</html>
