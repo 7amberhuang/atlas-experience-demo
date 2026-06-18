@@ -5,7 +5,7 @@ An open-source portfolio component:
 
 Built end-to-end in one evening with [Claude](https://claude.ai) — pure **vanilla JavaScript + SVG + CSS**, **0 framework dependency**, single HTML file.
 
-> [Live demo →](https://7amberhuang.github.io/atlas-experience-demo/)
+> [Live demo →](https://hiamberhuang.github.io/atlas-experience-demo/)
 > Used in production at [amberhuang.world](https://amberhuang.world) · Experience section.
 
 ## Demo
@@ -53,7 +53,7 @@ Total time: **one evening**. The cost of the iteration was lower than the cost o
 Just open `index.html` in any browser. To embed in your own site:
 
 ```html
-<iframe src="https://7amberhuang.github.io/atlas-experience-demo/" width="100%" height="800" frameborder="0"></iframe>
+<iframe src="https://hiamberhuang.github.io/atlas-experience-demo/" width="100%" height="800" frameborder="0"></iframe>
 ```
 
 Or copy the file and replace the `cities` array with your own data:
@@ -92,7 +92,7 @@ Animation timings live in the `transition:` declarations of `.card`, `.card-flip
 
 MIT — clone it, fork it, ship it. Just don't repackage and resell as-is.
 
-If you build something with it, I'd love to see — drop a note at [hi@amberhuang.world](mailto:hi@amberhuang.world) or [@7amberhuang on GitHub](https://github.com/7amberhuang).
+If you build something with it, I'd love to see — drop a note at [hi@amberhuang.world](mailto:hi@amberhuang.world) or [@hiamberhuang on GitHub](https://github.com/hiamberhuang).
 
 ---
 
